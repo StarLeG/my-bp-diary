@@ -8,6 +8,9 @@
   дебаунсом не защищаются — экран редактируется на каждое нажатие (§6.3).
 - `ThrottleMiddleware` — не более одного действия в секунду на остальные
   callback'и: быстрые повторы игнорируются молча (снятие «часиков»).
+- Каждый отброшенный тап и каждый ответ на callback, отклонённый Telegram
+  («запрос устарел»), пишутся в лог с id пользователя и `callback_data`:
+  без этого не понять, почему на телефоне «кнопка не реагирует» (2026-11-29).
 - `DoctorUsernameMiddleware` — на каждое сообщение врача обновляет его
   `doctors.telegram_username`, если он сменился (§21, T10): по нему врача
   находят пациенты.
@@ -46,8 +49,14 @@ async def _safe_answer(event: CallbackQuery, text: Optional[str] = None) -> None
             await event.answer(text)
         else:
             await event.answer()
-    except TelegramBadRequest:
-        logger.debug("Ответ на callback не принят (запрос устарел)")
+    except TelegramBadRequest as error:
+        # Диагностика «кнопка не реагирует»: ответ уже не примут (2026-11-29).
+        logger.info(
+            "Ответ на callback отклонён: user=%s data=%s (%s)",
+            event.from_user.id,
+            event.data,
+            error,
+        )
 
 #: Окно debounce для кнопок флоу записи давления (секунды).
 DEBOUNCE_SECONDS = 1.5
@@ -179,6 +188,9 @@ class DebounceMiddleware(BaseMiddleware):
         now = self._clock()
         last = self._last_seen.get(key)
         if last is not None and now - last < self._seconds:
+            logger.info(
+                "Тап отброшен (debounce): user=%s data=%s", event.from_user.id, event.data
+            )
             await _safe_answer(event, texts.DEBOUNCE_NOTICE)
             return None
         self._last_seen[key] = now
@@ -218,6 +230,9 @@ class ThrottleMiddleware(BaseMiddleware):
         now = self._clock()
         last = self._last_seen.get(event.from_user.id)
         if last is not None and now - last < self._seconds:
+            logger.info(
+                "Тап отброшен (throttle): user=%s data=%s", event.from_user.id, event.data
+            )
             await _safe_answer(event, texts.THROTTLE_NOTICE)  # «часики» + подсказка
             return None
         self._last_seen[event.from_user.id] = now

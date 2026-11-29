@@ -11,6 +11,7 @@ from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 import pytest
+from aiogram.exceptions import TelegramBadRequest
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.storage.base import StorageKey
 from aiogram.fsm.storage.memory import MemoryStorage
@@ -448,6 +449,70 @@ class TestKeypadConfirm:
         state = make_state()
         await tap(state, "m:key:5", session=None)
         assert edit.call_args.args[0] == texts.MAIN_MENU
+
+
+# ─────────────────── Повторный тап по тому же экрану ───────────────────
+
+
+class TestRepeatedScreen:
+    """«message is not modified» от Telegram — не ошибка (2026-11-29).
+
+    Повторное нажатие кнопки, которая уже показана (в т.ч. тап по активному
+    полю калькулятора), раньше уходило в `on_error` алертом «Что-то пошло не
+    так…»; теперь экран просто остаётся, а callback получает ответ.
+    """
+
+    async def test_same_field_edit_not_an_error(self, session, mocker, cb_answer) -> None:
+        mocker.patch.object(
+            Message,
+            "edit_text",
+            new_callable=mocker.AsyncMock,
+            side_effect=TelegramBadRequest(
+                method=mocker.Mock(), message="Bad Request: message is not modified"
+            ),
+        )
+        state = make_state()
+        await start_input(state, "sys")
+        await call(
+            measure.cb_field,
+            callback=make_callback("m:field:sys", make_message()),
+            state=state,
+            session=session,
+        )
+        cb_answer.assert_awaited_once()
+
+    async def test_other_bad_request_raises(self, session, mocker) -> None:
+        mocker.patch.object(
+            Message,
+            "edit_text",
+            new_callable=mocker.AsyncMock,
+            side_effect=TelegramBadRequest(
+                method=mocker.Mock(), message="Bad Request: message to edit not found"
+            ),
+        )
+        state = make_state()
+        await start_input(state, "sys")
+        with pytest.raises(TelegramBadRequest):
+            await call(
+                measure.cb_field,
+                callback=make_callback("m:field:sys", make_message()),
+                state=state,
+                session=session,
+            )
+
+    async def test_stale_button_menu_edit_not_an_error(self, mocker, cb_answer) -> None:
+        """`_to_menu` на сообщении, где уже меню, — тоже повтор, а не ошибка."""
+        mocker.patch.object(
+            Message,
+            "edit_text",
+            new_callable=mocker.AsyncMock,
+            side_effect=TelegramBadRequest(
+                method=mocker.Mock(), message="Bad Request: message is not modified"
+            ),
+        )
+        state = make_state()
+        await tap(state, "m:key:foo", session=None)
+        cb_answer.assert_awaited_once()
 
 
 # ─────────────────────────── Число сообщением в чат ───────────────────────────

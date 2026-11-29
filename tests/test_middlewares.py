@@ -1,6 +1,7 @@
 """Тесты middleware (bot/middlewares.py): сессия на апдейт, debounce, throttle."""
 from __future__ import annotations
 
+import logging
 from datetime import datetime, timezone
 from unittest.mock import AsyncMock
 
@@ -238,6 +239,30 @@ class TestDebounceMiddleware:
         assert await middleware(handler, make_callback("m:med:yes"), {}) is None
         assert handler.await_count == 1  # тап съеден, но исключения нет
 
+    async def test_double_tap_logged(self, answer_mock, caplog) -> None:
+        """Отброшенный тап — в логе с id и callback_data (2026-11-29)."""
+        handler = AsyncMock(return_value="ok")
+        middleware = DebounceMiddleware(clock=FakeClock())
+        await middleware(handler, make_callback("m:med:yes", user_id=7), {})
+        with caplog.at_level(logging.INFO, logger="bot.middlewares"):
+            await middleware(handler, make_callback("m:med:yes", user_id=7), {})
+        messages = [record.getMessage() for record in caplog.records]
+        assert any(
+            "debounce" in message and "user=7" in message and "m:med:yes" in message
+            for message in messages
+        )
+
+    async def test_rejected_answer_logged(self, answer_mock, caplog) -> None:
+        """Ответ, который Telegram уже не примет, — тоже в логе (2026-11-29)."""
+        answer_mock.side_effect = _expired_query()
+        handler = AsyncMock(return_value="ok")
+        middleware = DebounceMiddleware(clock=FakeClock())
+        await middleware(handler, make_callback("m:med:yes", user_id=7), {})
+        with caplog.at_level(logging.INFO, logger="bot.middlewares"):
+            await middleware(handler, make_callback("m:med:yes", user_id=7), {})
+        messages = [record.getMessage() for record in caplog.records]
+        assert any("отклонён" in message and "user=7" in message for message in messages)
+
     async def test_fresh_entries_survive_cleanup(self, answer_mock) -> None:
         """Чистка не трогает записи внутри окна — подавление повтора не ломается."""
         handler = AsyncMock(return_value="ok")
@@ -273,6 +298,19 @@ class TestThrottleMiddleware:
         assert second is None
         handler.assert_awaited_once()
         answer_mock.assert_awaited_once_with(texts.THROTTLE_NOTICE)
+
+    async def test_rapid_tap_logged(self, answer_mock, caplog) -> None:
+        """Отброшенный throttle'ом тап — в логе с id и callback_data (2026-11-29)."""
+        handler = AsyncMock(return_value="ok")
+        middleware = ThrottleMiddleware(clock=FakeClock())
+        await middleware(handler, make_callback("menu:stats", user_id=9), {})
+        with caplog.at_level(logging.INFO, logger="bot.middlewares"):
+            await middleware(handler, make_callback("menu:diary", user_id=9), {})
+        messages = [record.getMessage() for record in caplog.records]
+        assert any(
+            "throttle" in message and "user=9" in message and "menu:diary" in message
+            for message in messages
+        )
 
     async def test_passes_after_window(self, answer_mock) -> None:
         handler = AsyncMock(return_value="ok")
