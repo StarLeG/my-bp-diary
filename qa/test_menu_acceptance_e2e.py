@@ -540,7 +540,10 @@ class TestUserFindings:
     подсказки (находка 2026-11-18) → `test_f10_menu_pin_has_no_stray_hint`;
     F11 дубль ключа в compose-файле (находка 2026-11-18) →
     `test_f11_compose_yaml_has_no_duplicate_keys`; F17 время лекарства не
-    двигает напоминание (R8 = А, 2026-11-18) → `test_f17_med_time_...`.
+    двигает напоминание (R8 = А, 2026-11-18) → `test_f17_med_time_...`;
+    F18 повторный тап по уже показанному экрану не даёт алерта-ошибки
+    (2026-11-29: «в Telegram на Android кнопки иногда не реагируют») →
+    `test_f18_repeated_tap_on_shown_screen_is_not_an_error`.
     """
 
     def test_f1_cabinet_link_has_clickable_button(self, menu, dialog) -> None:
@@ -881,6 +884,35 @@ class TestUserFindings:
         )
         local = moment.astimezone(ZoneInfo("Europe/Minsk"))
         assert local.strftime("%H:%M") == "20:00"
+
+    def test_f18_repeated_tap_on_shown_screen_is_not_an_error(self, menu, dialog) -> None:
+        """F18 (2026-11-29): повторный тап по уже показанному экрану — не ошибка.
+
+        Telegram на `edit_message_text` с неизменившимся содержимым отвечает
+        «message is not modified». До фикса это уходило в `on_error`: на
+        телефоне пользователь видел алерт «Что-то пошло не так…» и считал,
+        что кнопка не работает. Чек читает ответ на callback
+        (`BotCallbackAnswer`): алерта и текста ошибки быть не должно, экран
+        остаётся калькулятором, а бот слушает нажатия дальше.
+        """
+        dialog.press(
+            "menu:measure", contains=texts.screen_header("calculator"), message=menu
+        )
+        screen = _wait_menu_text(dialog, menu, texts.KEYPAD_HINT)
+        # Пауза, чтобы чек проверял «message is not modified», а не throttle:
+        # `m:field:*` — обычный callback (§7.2), быстрый повтор гасится подсказкой.
+        dialog._pace()
+        # Тап по уже активному полю: тот же текст и та же клавиатура.
+        answer = dialog._loop.run(screen.click(data="m:field:sys"))
+        answer_text = getattr(answer, "message", None) or ""
+        assert not getattr(answer, "alert", False), (
+            f"на повторный тап пришёл алерт: {answer_text!r}"
+        )
+        assert texts.ERROR_GENERIC not in answer_text
+        assert texts.ERROR_SYSTEMIC not in answer_text
+        dialog.press("m:key:1", message=menu)
+        _wait_menu_text(dialog, menu, "Введено: 1")
+        dialog.press("m:cancel", contains=texts.MAIN_MENU, message=menu)
 
 
 # ─────────────────────── «📄 Отчет», «ℹ️ О боте», команды ───────────────────────

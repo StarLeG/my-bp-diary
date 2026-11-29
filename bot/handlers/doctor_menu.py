@@ -29,6 +29,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from bot import keyboards, texts
 from bot.config import Settings, get_settings
+from bot.handlers.common import safe_edit_text
 from bot.models import Doctor, User
 from bot.services import consent as consent_service
 from bot.services import doctor as doctor_service
@@ -94,7 +95,7 @@ async def _require_doctor(
     """
     doctor = await doctor_service.doctor_by_telegram(session, callback.from_user.id)
     if doctor is None:
-        await callback.message.edit_text(  # type: ignore[union-attr]
+        await safe_edit_text(callback.message,  # type: ignore[union-attr]
             texts.MAIN_MENU,
             reply_markup=keyboards.main_menu(telegram_id=callback.from_user.id),
         )
@@ -102,7 +103,7 @@ async def _require_doctor(
         return None
     if not consent_service.doctor_ok(doctor):
         text, markup = _self_consent_screen()
-        await callback.message.edit_text(  # type: ignore[union-attr]
+        await safe_edit_text(callback.message,  # type: ignore[union-attr]
             text, reply_markup=markup, link_preview_options=keyboards.NO_LINK_PREVIEW
         )
         await callback.answer()
@@ -148,11 +149,11 @@ async def cb_accept(
         invite = await doctor_service.active_invite(session, code)
         patient = await session.get(User, invite.user_id) if invite is not None else None
         if invite is None or patient is None or patient.telegram_id == callback.from_user.id:
-            await callback.message.edit_text(texts.DOCTOR_INVITE_INVALID)  # type: ignore[union-attr]
+            await safe_edit_text(callback.message, texts.DOCTOR_INVITE_INVALID)  # type: ignore[union-attr]
             await callback.answer()
             return
         text, markup = _self_consent_screen(code)
-        await callback.message.edit_text(  # type: ignore[union-attr]
+        await safe_edit_text(callback.message,  # type: ignore[union-attr]
             text, reply_markup=markup, link_preview_options=keyboards.NO_LINK_PREVIEW
         )
         await callback.answer()
@@ -179,7 +180,7 @@ async def _accept(
         or patient.telegram_id == tg_user.id
         or await doctor_service.close_invite(session, code) is None
     ):
-        await callback.message.edit_text(texts.DOCTOR_INVITE_INVALID)  # type: ignore[union-attr]
+        await safe_edit_text(callback.message, texts.DOCTOR_INVITE_INVALID)  # type: ignore[union-attr]
         await callback.answer()
         return
     patient_user_id, patient_tg = patient.id, patient.telegram_id
@@ -196,7 +197,7 @@ async def _accept(
     label = doctor_service.doctor_label(doctor)
     _, markup = await _panel(session, tg_user.id)
     await session.commit()
-    await callback.message.edit_text(texts.DOCTOR_INVITE_ACCEPTED, reply_markup=markup)  # type: ignore[union-attr]
+    await safe_edit_text(callback.message, texts.DOCTOR_INVITE_ACCEPTED, reply_markup=markup)  # type: ignore[union-attr]
     await callback.answer()
     await _notify(bot, patient_tg, texts.DOCTOR_TG_ACCEPTED.format(doctor=label))
 
@@ -209,14 +210,14 @@ async def cb_decline(
     code = (callback.data or "").split(":", 2)[2]
     invite = await doctor_service.close_invite(session, code)
     if invite is None:
-        await callback.message.edit_text(texts.DOCTOR_INVITE_INVALID)  # type: ignore[union-attr]
+        await safe_edit_text(callback.message, texts.DOCTOR_INVITE_INVALID)  # type: ignore[union-attr]
         await callback.answer()
         return
     patient = await session.get(User, invite.user_id)
     if patient is not None:
         # Согласие пациента на приглашение без врача закрывается (§6.11, Б7).
         await consent_service.withdraw_doctor(session, patient.id, None)
-    await callback.message.edit_text(texts.DOCTOR_INVITE_DECLINED)  # type: ignore[union-attr]
+    await safe_edit_text(callback.message, texts.DOCTOR_INVITE_DECLINED)  # type: ignore[union-attr]
     await callback.answer()
     if patient is not None and patient.telegram_id != callback.from_user.id:
         await _notify(bot, patient.telegram_id, texts.DOCTOR_TG_DECLINED)
@@ -238,7 +239,7 @@ async def cb_self_consent_yes(
     code = parts[3] if len(parts) == 4 else None
     if code is not None:
         if await doctor_service.active_invite(session, code) is None:
-            await callback.message.edit_text(texts.DOCTOR_INVITE_INVALID)  # type: ignore[union-attr]
+            await safe_edit_text(callback.message, texts.DOCTOR_INVITE_INVALID)  # type: ignore[union-attr]
             await callback.answer()
             return
         doctor = await doctor_service.doctor_by_telegram(session, callback.from_user.id)
@@ -250,14 +251,14 @@ async def cb_self_consent_yes(
     if doctor is None:
         await state.set_state(DoctorRegistration.name)
         await state.update_data(doctor_consent=True)
-        await callback.message.edit_text(  # type: ignore[union-attr]
+        await safe_edit_text(callback.message,  # type: ignore[union-attr]
             texts.DOCTOR_REGISTER_ASK, reply_markup=keyboards.input_cancel_kb("menu:back")
         )
         await callback.answer()
         return
     await consent_service.give_doctor_self(session, doctor, consent_service.CHANNEL_BOT)
     text, markup = await _panel(session, callback.from_user.id)
-    await callback.message.edit_text(  # type: ignore[union-attr]
+    await safe_edit_text(callback.message,  # type: ignore[union-attr]
         text, reply_markup=markup, parse_mode="HTML"
     )
     await callback.answer()
@@ -270,12 +271,12 @@ async def cb_self_consent_no(callback: CallbackQuery, session: AsyncSession) -> 
     code = parts[3] if len(parts) == 4 else None
     invite = await doctor_service.active_invite(session, code) if code else None
     if invite is not None:
-        await callback.message.edit_text(  # type: ignore[union-attr]
+        await safe_edit_text(callback.message,  # type: ignore[union-attr]
             texts.DOCTOR_INVITE_FOR_DOCTOR.format(name=invite.patient_name),
             reply_markup=keyboards.doctor_invite_kb(invite.code),
         )
     else:
-        await callback.message.edit_text(  # type: ignore[union-attr]
+        await safe_edit_text(callback.message,  # type: ignore[union-attr]
             texts.MAIN_MENU,
             reply_markup=keyboards.main_menu(telegram_id=callback.from_user.id),
         )
@@ -309,7 +310,7 @@ async def cmd_iamdoctor(message: Message, state: FSMContext, session: AsyncSessi
 async def cb_change_name(callback: CallbackQuery, state: FSMContext) -> None:
     """«Изменить»: ввод нового ФИО."""
     await state.set_state(DoctorRegistration.name)
-    await callback.message.edit_text(  # type: ignore[union-attr]
+    await safe_edit_text(callback.message,  # type: ignore[union-attr]
         texts.DOCTOR_REGISTER_ASK, reply_markup=keyboards.input_cancel_kb("menu:back")
     )
     await callback.answer()
@@ -348,7 +349,7 @@ async def cb_panel(callback: CallbackQuery, state: FSMContext, session: AsyncSes
     if await _require_doctor(callback, session) is None:
         return
     text, markup = await _panel(session, callback.from_user.id)
-    await callback.message.edit_text(  # type: ignore[union-attr]
+    await safe_edit_text(callback.message,  # type: ignore[union-attr]
         text, reply_markup=markup, parse_mode="HTML"
     )
     await callback.answer()
@@ -365,7 +366,7 @@ async def cb_cabinet(callback: CallbackQuery, session: AsyncSession) -> None:
         text = texts.DOCTOR_WEB_DISABLED
     else:
         text = texts.DOCTOR_SIGNIN_LINK.format(url=make_signin_link(settings, doctor.id))
-    await callback.message.edit_text(  # type: ignore[union-attr]
+    await safe_edit_text(callback.message,  # type: ignore[union-attr]
         text, reply_markup=keyboards.doctor_back_kb(), link_preview_options=keyboards.NO_LINK_PREVIEW
     )
     await callback.answer()
@@ -398,7 +399,7 @@ async def cb_patients(callback: CallbackQuery, session: AsyncSession) -> None:
     else:
         limit = None  # обычный режим — весь список
     text = texts.DOCTOR_PATIENTS if patients else texts.DOCTOR_PATIENTS_EMPTY
-    await callback.message.edit_text(  # type: ignore[union-attr]
+    await safe_edit_text(callback.message,  # type: ignore[union-attr]
         text,
         reply_markup=keyboards.doctor_patients_kb(patients, large=large, limit=limit),
         parse_mode="HTML",
@@ -467,5 +468,5 @@ async def cb_diary(callback: CallbackQuery, state: FSMContext, session: AsyncSes
         )
     else:
         text, markup = _welcome_screen()
-    await callback.message.edit_text(text, reply_markup=markup)  # type: ignore[union-attr]
+    await safe_edit_text(callback.message, text, reply_markup=markup)  # type: ignore[union-attr]
     await callback.answer()

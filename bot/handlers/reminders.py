@@ -26,6 +26,7 @@ from aiogram.types import CallbackQuery, Message
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from bot import keyboards, texts
+from bot.handlers.common import safe_edit_text
 from bot.models import Medication, User
 from bot.services import measurements as measurements_service
 from bot.services import medications as medications_service
@@ -133,7 +134,7 @@ async def _stale(callback: CallbackQuery) -> None:
 
 async def _finish_screen(callback: CallbackQuery, text: str) -> None:
     """Закрыть диалог действиями: результат + кнопка «В меню» (§6.7)."""
-    await callback.message.edit_text(  # type: ignore[union-attr]
+    await safe_edit_text(callback.message,  # type: ignore[union-attr]
         text, reply_markup=keyboards.back_to_menu()
     )
     await callback.answer()
@@ -172,7 +173,7 @@ async def _log_and_finish(
         await reminders.ensure_remeasure(user.id, None, user.med_remeasure_delay)
     header = f"{texts.SLOT_EMOJI[slot]} {texts.SLOT_LABELS[slot]}"
     body = texts.fmt_intake_result(result.taken, result.skipped, result.already)
-    await callback.message.edit_text(  # type: ignore[union-attr]
+    await safe_edit_text(callback.message,  # type: ignore[union-attr]
         f"{header}\n{body}",
         reply_markup=keyboards.intake_done_kb(),
         parse_mode="HTML",  # fmt_intake_result экранирует имена (§11)
@@ -229,7 +230,7 @@ async def cb_partial_start(
     await session.commit()
     if reminders is not None:
         await reminders.cancel_followup(user.id, slot)  # ответ на напоминание (§6.7, 0.5.6)
-    await callback.message.edit_text(  # type: ignore[union-attr]
+    await safe_edit_text(callback.message,  # type: ignore[union-attr]
         texts.PARTIAL_PROMPT,
         reply_markup=keyboards.partial_meds_kb(
             slot, day, checked={m.id for m in meds}, medications=_med_tuples(meds)
@@ -254,7 +255,7 @@ async def cb_partial_toggle(callback: CallbackQuery, session: AsyncSession) -> N
         return
     checked = keyboards.partial_checked_ids(callback.message.reply_markup)  # type: ignore[union-attr]
     checked ^= {med_id}
-    await callback.message.edit_text(  # type: ignore[union-attr]
+    await safe_edit_text(callback.message,  # type: ignore[union-attr]
         texts.PARTIAL_PROMPT,
         reply_markup=keyboards.partial_meds_kb(
             slot, day, checked=checked, medications=_med_tuples(meds)
@@ -300,7 +301,7 @@ async def cb_partial_cancel(callback: CallbackQuery, session: AsyncSession) -> N
     meds = await medications_service.slot_medications(session, user, slot)
     lines = [texts.fmt_med_item(m.name, m.dosage) for m in meds]
     mode = effective_mode(await _slot_mode(session, user, slot), bool(meds))
-    await callback.message.edit_text(  # type: ignore[union-attr]
+    await safe_edit_text(callback.message,  # type: ignore[union-attr]
         texts.fmt_slot_message(slot, lines, mode=mode, large=user.ui_large),
         reply_markup=keyboards.slot_message_kb(
             slot, day, has_medications=bool(meds), mode=mode, large=user.ui_large

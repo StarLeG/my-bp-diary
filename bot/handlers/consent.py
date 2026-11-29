@@ -27,6 +27,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from bot import keyboards, texts
 from bot.config import get_settings
+from bot.handlers.common import safe_edit_text
 from bot.models import Doctor, DoctorPatient, User
 from bot.services import consent as consent_service
 from bot.services import doctor as doctor_service
@@ -87,7 +88,7 @@ async def _menu_screen(session: AsyncSession, telegram_id: int) -> tuple[str, In
 
 
 async def _edit(callback: CallbackQuery, text: str, markup: Optional[InlineKeyboardMarkup]) -> None:
-    await callback.message.edit_text(  # type: ignore[union-attr]
+    await safe_edit_text(callback.message,  # type: ignore[union-attr]
         text, reply_markup=markup, link_preview_options=keyboards.NO_LINK_PREVIEW
     )
 

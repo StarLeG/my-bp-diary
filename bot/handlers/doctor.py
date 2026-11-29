@@ -32,6 +32,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from bot import keyboards, texts
 from bot.config import Settings, get_settings
+from bot.handlers.common import safe_edit_text
 from bot.models import Doctor, DoctorPatient, User
 from bot.services.doctor import (
     current_invite,
@@ -148,7 +149,7 @@ async def _needs_consent(
         await state.clear()
         text, markup = texts.DOCTOR_CONSENT_ASK, keyboards.doctor_consent_kb()
     if isinstance(callback_or_message, CallbackQuery):
-        await callback_or_message.message.edit_text(text, reply_markup=markup)  # type: ignore[union-attr]
+        await safe_edit_text(callback_or_message.message, text, reply_markup=markup)  # type: ignore[union-attr]
         await callback_or_message.answer()
     else:
         await callback_or_message.answer(text, reply_markup=markup)
@@ -203,7 +204,7 @@ async def cb_doctor(callback: CallbackQuery, state: FSMContext, session: AsyncSe
     Сообщение редактируется, чтобы не плодить визуальный шум (§6.2).
     """
     text, markup = await _doctor_entry(session, state, callback.from_user.id)
-    await callback.message.edit_text(text, reply_markup=markup)  # type: ignore[union-attr]
+    await safe_edit_text(callback.message, text, reply_markup=markup)  # type: ignore[union-attr]
     await callback.answer()
 
 
@@ -223,7 +224,7 @@ async def cb_doctor_agree(
     if not await _has_doctor(session, user.id):
         await consent_service.give_doctor(session, user.id, None)
     text, markup = await _doctor_entry(session, state, callback.from_user.id)
-    await callback.message.edit_text(text, reply_markup=markup)  # type: ignore[union-attr]
+    await safe_edit_text(callback.message, text, reply_markup=markup)  # type: ignore[union-attr]
     await callback.answer()
 
 
@@ -244,7 +245,7 @@ async def cb_doctor_by_email(
         settings = get_settings()
         text = texts.DOCTOR_EMAIL_ASK if settings.smtp_configured else texts.DOCTOR_EMAIL_ASK_NO_SMTP
         markup = keyboards.input_cancel_kb("set:doctor:cancel")
-    await callback.message.edit_text(text, reply_markup=markup)  # type: ignore[union-attr]
+    await safe_edit_text(callback.message, text, reply_markup=markup)  # type: ignore[union-attr]
     await callback.answer()
 
 
@@ -257,14 +258,14 @@ async def cb_doctor_by_telegram(
     user = await get_or_create_user(session, callback.from_user.id)
     if await _has_doctor(session, user.id):
         text, markup = await _doctor_entry(session, state, callback.from_user.id)
-        await callback.message.edit_text(text, reply_markup=markup)  # type: ignore[union-attr]
+        await safe_edit_text(callback.message, text, reply_markup=markup)  # type: ignore[union-attr]
         await callback.answer()
         return
     if await _needs_consent(callback, session, state, user.id):
         return
     invite = await current_invite(session, user.id, callback.from_user.first_name)
     url = await _invite_url(bot, invite.code)
-    await callback.message.edit_text(  # type: ignore[union-attr]
+    await safe_edit_text(callback.message,  # type: ignore[union-attr]
         texts.DOCTOR_TG_INVITE.format(invite_url=url),
         reply_markup=keyboards.doctor_tg_invite_kb(),
         link_preview_options=keyboards.NO_LINK_PREVIEW,
@@ -276,7 +277,7 @@ async def cb_doctor_by_telegram(
 async def cb_doctor_find(callback: CallbackQuery, state: FSMContext) -> None:
     """«🔎 Найти по @username»: ввод имени пользователя врача (§21, п.4)."""
     await state.set_state(DoctorAccess.username)
-    await callback.message.edit_text(  # type: ignore[union-attr]
+    await safe_edit_text(callback.message,  # type: ignore[union-attr]
         texts.DOCTOR_USERNAME_ASK, reply_markup=keyboards.input_cancel_kb("set:doctor:cancel")
     )
     await callback.answer()
@@ -374,7 +375,7 @@ async def msg_doctor_email(
 async def cb_doctor_cancel(callback: CallbackQuery, state: FSMContext) -> None:
     """«Отмена» при вводе e-mail врача: сброс FSM, возврат в главное меню (§21)."""
     await state.clear()
-    await callback.message.edit_text(  # type: ignore[union-attr]
+    await safe_edit_text(callback.message,  # type: ignore[union-attr]
         texts.MAIN_MENU,
         reply_markup=keyboards.main_menu(telegram_id=callback.from_user.id),
     )
@@ -413,7 +414,7 @@ async def cb_doctor_revoke(
             bot, doctor_tg, texts.DOCTOR_ACCESS_REVOKED_FOR_DOCTOR.format(name=name)
         )
     text, markup = await _doctor_entry(session, state, callback.from_user.id)
-    await callback.message.edit_text(text, reply_markup=markup)  # type: ignore[union-attr]
+    await safe_edit_text(callback.message, text, reply_markup=markup)  # type: ignore[union-attr]
 
 
 # ─────────────────────────── Отправить отчет ───────────────────────────
@@ -485,7 +486,7 @@ async def cb_send_report(
     отзывавшаяся связь — предложение добавить врача заново.
     """
     text = await report_text(session, callback, bot)
-    await callback.message.edit_text(  # type: ignore[union-attr]
+    await safe_edit_text(callback.message,  # type: ignore[union-attr]
         text, reply_markup=keyboards.back_to_menu(), link_preview_options=keyboards.NO_LINK_PREVIEW
     )
     await callback.answer()

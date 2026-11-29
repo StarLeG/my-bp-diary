@@ -31,6 +31,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from bot import keyboards, texts
 from bot.config import Settings, get_settings
+from bot.handlers.common import safe_edit_text
 from bot.models import User, WebUser
 from bot.services.measurements import get_or_create_user
 
@@ -85,7 +86,7 @@ async def cmd_help(message: Message, state: FSMContext) -> None:
 async def cb_about(callback: CallbackQuery) -> None:
     """«О боте / Поддержать» из главного меню (сообщение редактируется, §6.8)."""
     text, markup = _about_screen(get_settings())
-    await callback.message.edit_text(  # type: ignore[union-attr]
+    await safe_edit_text(callback.message,  # type: ignore[union-attr]
         text, reply_markup=markup, parse_mode="HTML"
     )
     await callback.answer()
@@ -99,7 +100,7 @@ async def cb_about_support(callback: CallbackQuery) -> None:
         text, markup = _about_screen(settings)
     else:
         text, markup = texts.SUPPORT_TEXT, keyboards.support_kb(settings.support_url)
-    await callback.message.edit_text(  # type: ignore[union-attr]
+    await safe_edit_text(callback.message,  # type: ignore[union-attr]
         text, reply_markup=markup, parse_mode="HTML"
     )
     await callback.answer()
@@ -116,7 +117,7 @@ async def cb_about_author(callback: CallbackQuery) -> None:
             support_visible=settings.support_button_visible,
             author_visible=settings.author_button_visible,
         )
-    await callback.message.edit_text(  # type: ignore[union-attr]
+    await safe_edit_text(callback.message,  # type: ignore[union-attr]
         text, reply_markup=markup, parse_mode="HTML"
     )
     await callback.answer()
@@ -234,7 +235,7 @@ async def cb_cabinet(callback: CallbackQuery, state: FSMContext, session: AsyncS
     Сообщение редактируется, чтобы не плодить визуальный шум (§6.2).
     """
     text, markup = await _cabinet_entry(session, state, callback.from_user.id)
-    await callback.message.edit_text(  # type: ignore[union-attr]
+    await safe_edit_text(callback.message,  # type: ignore[union-attr]
         text, reply_markup=markup, link_preview_options=keyboards.NO_LINK_PREVIEW
     )
     await callback.answer()
@@ -272,7 +273,7 @@ async def msg_cabinet_email(
 async def cb_cabinet_cancel(callback: CallbackQuery, state: FSMContext) -> None:
     """«Отмена» при вводе e-mail: сброс FSM, возврат в главное меню (§6.2)."""
     await state.clear()
-    await callback.message.edit_text(  # type: ignore[union-attr]
+    await safe_edit_text(callback.message,  # type: ignore[union-attr]
         texts.MAIN_MENU,
         reply_markup=keyboards.main_menu(telegram_id=callback.from_user.id),
     )

@@ -21,6 +21,7 @@ from aiogram.types import CallbackQuery, InlineKeyboardMarkup, Message
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from bot import keyboards, schemas, texts
+from bot.handlers.common import safe_edit_text
 from bot.models import User
 from bot.services import measurements as measurements_service
 from bot.services import profile as profile_service
@@ -84,7 +85,7 @@ async def cb_profile(callback: CallbackQuery, state: FSMContext, session: AsyncS
     await state.clear()
     user = await measurements_service.get_or_create_user(session, callback.from_user.id)
     text, markup = profile_screen(user)
-    await callback.message.edit_text(  # type: ignore[union-attr]
+    await safe_edit_text(callback.message,  # type: ignore[union-attr]
         text, reply_markup=markup, parse_mode="HTML"
     )
     await callback.answer()
@@ -95,7 +96,7 @@ async def cb_edit(callback: CallbackQuery, state: FSMContext, session: AsyncSess
     """«Заполнить» / «Изменить»: шаг фамилии."""
     user = await measurements_service.get_or_create_user(session, callback.from_user.id)
     text, markup = await start_input(state, user)
-    await callback.message.edit_text(text, reply_markup=markup)  # type: ignore[union-attr]
+    await safe_edit_text(callback.message, text, reply_markup=markup)  # type: ignore[union-attr]
     await callback.answer()
 
 
@@ -105,7 +106,7 @@ async def cb_later(callback: CallbackQuery, session: AsyncSession) -> None:
     from bot.services import doctor as doctor_service
 
     is_doctor = await doctor_service.doctor_by_telegram(session, callback.from_user.id) is not None
-    await callback.message.edit_text(  # type: ignore[union-attr]
+    await safe_edit_text(callback.message,  # type: ignore[union-attr]
         texts.MAIN_MENU,
         reply_markup=keyboards.main_menu(
             is_doctor=is_doctor, telegram_id=callback.from_user.id
@@ -180,7 +181,7 @@ async def cb_no_middle(callback: CallbackQuery, state: FSMContext, session: Asyn
     await state.update_data(pf_middle=None)
     user = await measurements_service.get_or_create_user(session, callback.from_user.id)
     text, markup = await _ask_birth(state, user)
-    await callback.message.edit_text(text, reply_markup=markup)  # type: ignore[union-attr]
+    await safe_edit_text(callback.message, text, reply_markup=markup)  # type: ignore[union-attr]
     await callback.answer()
 
 
@@ -230,7 +231,7 @@ async def cb_sex(callback: CallbackQuery, state: FSMContext, session: AsyncSessi
         )
     except ValueError:  # черновик неполный (кнопка из старого сообщения)
         text, markup = await start_input(state, user)
-        await callback.message.edit_text(text, reply_markup=markup)  # type: ignore[union-attr]
+        await safe_edit_text(callback.message, text, reply_markup=markup)  # type: ignore[union-attr]
         await callback.answer()
         return
     then_invite = bool(data.get("pf_then_invite"))
@@ -244,7 +245,7 @@ async def cb_sex(callback: CallbackQuery, state: FSMContext, session: AsyncSessi
     else:
         text, markup = profile_screen(user)
         html = True  # шапка <b> (§11)
-    await callback.message.edit_text(  # type: ignore[union-attr]
+    await safe_edit_text(callback.message,  # type: ignore[union-attr]
         f"{texts.PROFILE_SAVED}\n\n{text}", reply_markup=markup,
         parse_mode="HTML" if html else None,
     )
@@ -256,7 +257,7 @@ async def cb_sex(callback: CallbackQuery, state: FSMContext, session: AsyncSessi
 
 @router.callback_query(F.data == "prof:del")
 async def cb_delete(callback: CallbackQuery) -> None:
-    await callback.message.edit_text(  # type: ignore[union-attr]
+    await safe_edit_text(callback.message,  # type: ignore[union-attr]
         texts.PROFILE_DELETE_CONFIRM, reply_markup=keyboards.profile_delete_kb()
     )
     await callback.answer()
@@ -268,7 +269,7 @@ async def cb_delete_ok(callback: CallbackQuery, session: AsyncSession) -> None:
     user = await measurements_service.get_or_create_user(session, callback.from_user.id)
     await profile_service.clear(session, user)
     text, markup = profile_screen(user)
-    await callback.message.edit_text(  # type: ignore[union-attr]
+    await safe_edit_text(callback.message,  # type: ignore[union-attr]
         f"{texts.PROFILE_DELETED}\n\n{text}", reply_markup=markup, parse_mode="HTML"
     )
     await callback.answer()

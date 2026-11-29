@@ -43,6 +43,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from bot import keyboards, texts
 from bot.config import get_settings
+from bot.handlers.common import safe_edit_text
 from bot.models import Measurement, User
 from bot.services import csv_export
 from bot.services import pdf_report
@@ -85,12 +86,7 @@ async def _show(
         await _delete(callback)
         await message.answer(text, reply_markup=markup, parse_mode=parse_mode)  # type: ignore[union-attr]
     else:
-        try:
-            await message.edit_text(text, reply_markup=markup, parse_mode=parse_mode)  # type: ignore[union-attr]
-        except TelegramBadRequest as error:
-            # Двойное нажатие той же кнопки календаря — тот же экран (§7.2).
-            if "message is not modified" not in str(error):
-                raise
+        await safe_edit_text(message, text, reply_markup=markup, parse_mode=parse_mode)  # type: ignore[union-attr]
 
 
 async def _delete(callback: CallbackQuery) -> None:
@@ -705,7 +701,7 @@ async def _export_csv(
     meds = await csv_export.export_medications(session, user, start, end, limit=limit)
     events = await csv_export.export_events(session, user, start, end, limit=limit)
     if content is None or meds is None or events is None:
-        await callback.message.edit_text(  # type: ignore[union-attr]
+        await safe_edit_text(callback.message,  # type: ignore[union-attr]
             texts.CSV_TOO_MANY, reply_markup=retry
         )
         await callback.answer()
@@ -718,7 +714,7 @@ async def _export_csv(
             (CSV_KIND_EVENTS, events),
         )
     ):
-        await callback.message.edit_text(  # type: ignore[union-attr]
+        await safe_edit_text(callback.message,  # type: ignore[union-attr]
             texts.PDF_EMPTY, reply_markup=retry
         )
         await callback.answer()
@@ -801,7 +797,7 @@ async def _export_pdf(
             )
         else:
             preparing = texts.PDF_PREPARING
-        await callback.message.edit_text(preparing)  # type: ignore[union-attr]
+        await safe_edit_text(callback.message, preparing)  # type: ignore[union-attr]
         problem: Optional[str] = None
         try:
             data = await pdf_report.collect_report(
@@ -816,7 +812,7 @@ async def _export_pdf(
             problem = texts.CSV_TOO_MANY
         await session.commit()  # транзакция закрыта до генерации и отправки
         if problem is not None:
-            await callback.message.edit_text(  # type: ignore[union-attr]
+            await safe_edit_text(callback.message,  # type: ignore[union-attr]
                 problem,
                 reply_markup=(
                     keyboards.export_retry_kb("pdf") if custom else keyboards.pdf_period_kb()
@@ -830,7 +826,7 @@ async def _export_pdf(
                 date_from=f"{data.start_day:%d.%m}", date_to=f"{data.end_day:%d.%m}"
             ),
         )
-        await callback.message.edit_text(  # type: ignore[union-attr]
+        await safe_edit_text(callback.message,  # type: ignore[union-attr]
             texts.CSV_ASK, reply_markup=keyboards.pdf_period_kb()
         )
     finally:

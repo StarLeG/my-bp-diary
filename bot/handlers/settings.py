@@ -16,7 +16,6 @@ from typing import Mapping, Optional, Sequence
 from zoneinfo import ZoneInfo
 
 from aiogram import F, Router
-from aiogram.exceptions import TelegramBadRequest
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import CallbackQuery, InlineKeyboardMarkup, Message, User
@@ -24,6 +23,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from bot import keyboards, schemas, texts
+from bot.handlers.common import safe_edit_text
 from bot.handlers.start import DEFAULT_SLOT_TIMES, _tz_offset
 from bot.models import Medication, Reminder
 from bot.services import medications as medications_service
@@ -169,7 +169,7 @@ async def _soft_to_list(
     await state.clear()
     user = await measurements_service.get_or_create_user(session, callback.from_user.id)
     text, markup = await _meds_screen(session, user)
-    await callback.message.edit_text(  # type: ignore[union-attr]
+    await safe_edit_text(callback.message,  # type: ignore[union-attr]
         text, reply_markup=markup, parse_mode="HTML"
     )
     await callback.answer()
@@ -184,7 +184,7 @@ async def _saved_target(message, session, user, sys_v: int, dia_v: int, *, via_m
     if via_message:
         await message.answer(text, reply_markup=markup)
     else:
-        await message.edit_text(text, reply_markup=markup)  # type: ignore[union-attr]
+        await safe_edit_text(message, text, reply_markup=markup)  # type: ignore[union-attr]
 
 
 # ─────────────────────────── Общее меню ───────────────────────────
@@ -197,7 +197,7 @@ async def cb_settings(
     """«Настройки» / «Назад» — корневое меню настроек (с учётом ui_large, §11)."""
     user = await measurements_service.get_or_create_user(session, callback.from_user.id)
     text, markup = _settings_screen(user.ui_large)
-    await callback.message.edit_text(  # type: ignore[union-attr]
+    await safe_edit_text(callback.message,  # type: ignore[union-attr]
         text, reply_markup=markup, parse_mode="HTML"
     )
     await callback.answer()
@@ -218,7 +218,7 @@ async def cb_ui_mode(callback: CallbackQuery, session: AsyncSession) -> None:
     user.ui_large = value == "1"
     await session.commit()
     text, markup = _settings_screen(user.ui_large)
-    await callback.message.edit_text(  # type: ignore[union-attr]
+    await safe_edit_text(callback.message,  # type: ignore[union-attr]
         text, reply_markup=markup, parse_mode="HTML"
     )
     await callback.answer()
@@ -231,14 +231,14 @@ async def cb_ui_mode(callback: CallbackQuery, session: AsyncSession) -> None:
 async def cb_targets(callback: CallbackQuery, state: FSMContext) -> None:
     await state.clear()
     text, markup = _targets_screen()
-    await callback.message.edit_text(text, reply_markup=markup)  # type: ignore[union-attr]
+    await safe_edit_text(callback.message, text, reply_markup=markup)  # type: ignore[union-attr]
     await callback.answer()
 
 
 @router.callback_query(F.data == "set:target:other")
 async def cb_target_other(callback: CallbackQuery, state: FSMContext) -> None:
     await state.set_state(SettingsInput.target_sys)
-    await callback.message.edit_text(  # type: ignore[union-attr]
+    await safe_edit_text(callback.message,  # type: ignore[union-attr]
         texts.TARGETS_OTHER_PROMPT, reply_markup=keyboards.input_cancel_kb("set:targets")
     )
     await callback.answer()
@@ -297,7 +297,7 @@ async def msg_target_dia(
 async def cb_reminders(callback: CallbackQuery, session: AsyncSession) -> None:
     user = await measurements_service.get_or_create_user(session, callback.from_user.id)
     text, markup = await _reminders_screen(session, user)
-    await callback.message.edit_text(  # type: ignore[union-attr]
+    await safe_edit_text(callback.message,  # type: ignore[union-attr]
         text, reply_markup=markup, parse_mode="HTML"
     )
     await callback.answer()
@@ -340,11 +340,7 @@ async def cb_slot_mode(callback: CallbackQuery, session: AsyncSession) -> None:
         rows[slot].mode = mode
         await session.commit()
     text, markup = await _mode_screen(session, user, slot)
-    try:
-        await callback.message.edit_text(text, reply_markup=markup)  # type: ignore[union-attr]
-    except TelegramBadRequest as error:
-        if "message is not modified" not in str(error):
-            raise
+    await safe_edit_text(callback.message, text, reply_markup=markup)  # type: ignore[union-attr]
     await callback.answer()
 
 
@@ -361,7 +357,7 @@ async def cb_pause(callback: CallbackQuery, session: AsyncSession) -> None:
             if paused is not None
             else texts.PAUSE_ASK
         )
-        await callback.message.edit_text(  # type: ignore[union-attr]
+        await safe_edit_text(callback.message,  # type: ignore[union-attr]
             text, reply_markup=keyboards.pause_kb(paused is not None)
         )
         await callback.answer()
@@ -380,7 +376,7 @@ async def cb_pause(callback: CallbackQuery, session: AsyncSession) -> None:
     text, markup = await _reminders_screen(session, user)
     if header:
         text = f"{header}\n\n{text}"
-    await callback.message.edit_text(  # type: ignore[union-attr]
+    await safe_edit_text(callback.message,  # type: ignore[union-attr]
         text, reply_markup=markup, parse_mode="HTML"
     )
     await callback.answer()
@@ -400,7 +396,7 @@ async def cb_followup(
     await reminders.set_followup_enabled(user.id, value == "on")
     await session.refresh(user)
     text, markup = await _reminders_screen(session, user)
-    await callback.message.edit_text(  # type: ignore[union-attr]
+    await safe_edit_text(callback.message,  # type: ignore[union-attr]
         text, reply_markup=markup, parse_mode="HTML"
     )
     await callback.answer()
@@ -426,7 +422,7 @@ async def cb_slot_toggle(
         local_time = (current.local_time if current and current.local_time else None) or DEFAULT_SLOT_TIMES[slot]
         await reminders.ensure_slot(user.id, slot, local_time, user.timezone)
     text, markup = await _reminders_screen(session, user)
-    await callback.message.edit_text(  # type: ignore[union-attr]
+    await safe_edit_text(callback.message,  # type: ignore[union-attr]
         text, reply_markup=markup, parse_mode="HTML"
     )
     await callback.answer()
@@ -448,13 +444,13 @@ async def cb_slot_time(
     if action == "show":
         text = texts.SLOT_TIME_ASK.format(slot=texts.SLOT_LABELS[slot])
         markup = keyboards.slot_time_kb(slot)
-        await callback.message.edit_text(text, reply_markup=markup)  # type: ignore[union-attr]
+        await safe_edit_text(callback.message, text, reply_markup=markup)  # type: ignore[union-attr]
     elif action == "other":
         await state.set_state(SettingsInput.slot_time)
         await state.update_data(**{T_SLOT: slot})
         text = texts.SLOT_TIME_ASK.format(slot=texts.SLOT_LABELS[slot])
         markup = keyboards.input_cancel_kb("set:reminders")
-        await callback.message.edit_text(text, reply_markup=markup)  # type: ignore[union-attr]
+        await safe_edit_text(callback.message, text, reply_markup=markup)  # type: ignore[union-attr]
     else:
         try:
             moment = schemas.validate_time(action)
@@ -465,7 +461,7 @@ async def cb_slot_time(
         await state.clear()
         await reminders.ensure_slot(user.id, slot, moment.strftime("%H:%M"), user.timezone)
         text, markup = await _reminders_screen(session, user)
-        await callback.message.edit_text(  # type: ignore[union-attr]
+        await safe_edit_text(callback.message,  # type: ignore[union-attr]
             text, reply_markup=markup, parse_mode="HTML"
         )
     await callback.answer()
@@ -495,7 +491,7 @@ async def msg_slot_time(
 
 @router.callback_query(F.data == "set:remeasure")
 async def cb_remeasure_menu(callback: CallbackQuery) -> None:
-    await callback.message.edit_text(  # type: ignore[union-attr]
+    await safe_edit_text(callback.message,  # type: ignore[union-attr]
         texts.REMEASURE_ASK, reply_markup=keyboards.remeasure_delay_kb()
     )
     await callback.answer()
@@ -525,7 +521,7 @@ async def cb_remeasure_set(
         label = f"{value} минут"
     await session.commit()
     _, markup = await _reminders_screen(session, user)
-    await callback.message.edit_text(  # type: ignore[union-attr]
+    await safe_edit_text(callback.message,  # type: ignore[union-attr]
         texts.REMEASURE_SAVED.format(value=label), reply_markup=markup
     )
     await callback.answer()
@@ -536,7 +532,7 @@ async def cb_remeasure_set(
 
 @router.callback_query(F.data == "set:tz")
 async def cb_tz_menu(callback: CallbackQuery) -> None:
-    await callback.message.edit_text(  # type: ignore[union-attr]
+    await safe_edit_text(callback.message,  # type: ignore[union-attr]
         texts.TZ_ASK, reply_markup=keyboards.timezone_kb()
     )
     await callback.answer()
@@ -545,7 +541,7 @@ async def cb_tz_menu(callback: CallbackQuery) -> None:
 @router.callback_query(F.data == "set:tz:other")
 async def cb_tz_other(callback: CallbackQuery, state: FSMContext) -> None:
     await state.set_state(SettingsInput.tz_input)
-    await callback.message.edit_text(  # type: ignore[union-attr]
+    await safe_edit_text(callback.message,  # type: ignore[union-attr]
         texts.TZ_OTHER_PROMPT, reply_markup=keyboards.input_cancel_kb("set:tz")
     )
     await callback.answer()
@@ -559,7 +555,7 @@ async def _saved_timezone(message, session, user, tz_name: str, *, via_message: 
     if via_message:
         await message.answer(text, reply_markup=markup)
     else:
-        await message.edit_text(text, reply_markup=markup)  # type: ignore[union-attr]
+        await safe_edit_text(message, text, reply_markup=markup)  # type: ignore[union-attr]
 
 
 @router.callback_query(F.data.startswith("set:tz:"))
@@ -601,7 +597,7 @@ async def cb_archive(callback: CallbackQuery) -> None:
     Шаги ввода живут в `bot/handlers/measure.py` (кнопки `set:archive:add`,
     `set:archive:quick`); здесь — только корневой экран раздела.
     """
-    await callback.message.edit_text(  # type: ignore[union-attr]
+    await safe_edit_text(callback.message,  # type: ignore[union-attr]
         texts.ARCHIVE_MENU, reply_markup=keyboards.archive_menu_kb()
     )
     await callback.answer()
@@ -613,7 +609,7 @@ async def cb_archive(callback: CallbackQuery) -> None:
 @router.callback_query(F.data == "set:csv")
 async def cb_csv(callback: CallbackQuery) -> None:
     """«Экспорт CSV» — тот же экран периода, что в статистике (§6.6, §10)."""
-    await callback.message.edit_text(  # type: ignore[union-attr]
+    await safe_edit_text(callback.message,  # type: ignore[union-attr]
         texts.CSV_ASK, reply_markup=keyboards.csv_period_kb()
     )
     await callback.answer()
@@ -622,7 +618,7 @@ async def cb_csv(callback: CallbackQuery) -> None:
 @router.callback_query(F.data == "set:pdf")
 async def cb_pdf(callback: CallbackQuery) -> None:
     """«Экспорт PDF» — тот же экран периода, что в статистике (§6.6, §10.1)."""
-    await callback.message.edit_text(  # type: ignore[union-attr]
+    await safe_edit_text(callback.message,  # type: ignore[union-attr]
         texts.CSV_ASK, reply_markup=keyboards.pdf_period_kb()
     )
     await callback.answer()
@@ -634,7 +630,7 @@ async def cb_pdf(callback: CallbackQuery) -> None:
 @router.callback_query(F.data == "set:delete")
 async def cb_delete_account(callback: CallbackQuery) -> None:
     """«Удалить аккаунт» — предупреждение «Это действие необратимо...» (§19)."""
-    await callback.message.edit_text(  # type: ignore[union-attr]
+    await safe_edit_text(callback.message,  # type: ignore[union-attr]
         texts.DELETE_ACCOUNT_WARNING, reply_markup=keyboards.delete_account_kb()
     )
     await callback.answer()
@@ -657,7 +653,7 @@ async def cb_delete_account_confirm(
     user = await measurements_service.get_user(session, callback.from_user.id)
     if user is not None:
         await measurements_service.delete_user_data(session, reminders, user, deletion_log)
-    await callback.message.edit_text(  # type: ignore[union-attr]
+    await safe_edit_text(callback.message,  # type: ignore[union-attr]
         texts.DELETE_ACCOUNT_DONE, reply_markup=keyboards.back_to_menu()
     )
     await callback.answer()
@@ -670,7 +666,7 @@ async def cb_delete_account_confirm(
 async def cb_meds(callback: CallbackQuery, session: AsyncSession) -> None:
     user = await measurements_service.get_or_create_user(session, callback.from_user.id)
     text, markup = await _meds_screen(session, user)
-    await callback.message.edit_text(  # type: ignore[union-attr]
+    await safe_edit_text(callback.message,  # type: ignore[union-attr]
         text, reply_markup=markup, parse_mode="HTML"
     )
     await callback.answer()
@@ -689,7 +685,7 @@ async def cb_med_add(callback: CallbackQuery, state: FSMContext) -> None:
     await state.set_state(SettingsInput.med_name)
     if from_measure is not None:
         await state.update_data(**{"med_ctx_measurement_id": from_measure})
-    await callback.message.edit_text(  # type: ignore[union-attr]
+    await safe_edit_text(callback.message,  # type: ignore[union-attr]
         texts.MEDS_ADD_NAME_PROMPT, reply_markup=keyboards.input_cancel_kb("med:cancel")
     )
     await callback.answer()
@@ -700,7 +696,7 @@ async def cb_med_cancel(callback: CallbackQuery, state: FSMContext, session: Asy
     await state.clear()
     user = await measurements_service.get_or_create_user(session, callback.from_user.id)
     text, markup = await _meds_screen(session, user)
-    await callback.message.edit_text(  # type: ignore[union-attr]
+    await safe_edit_text(callback.message,  # type: ignore[union-attr]
         text, reply_markup=markup, parse_mode="HTML"
     )
     await callback.answer()
@@ -752,14 +748,14 @@ async def cb_med_name_keep(
     await state.update_data(**{M_NAME: edit_name})
     await state.set_state(SettingsInput.med_dosage)
     prompt, markup = _dosage_screen(await state.get_data())
-    await callback.message.edit_text(prompt, reply_markup=markup)  # type: ignore[union-attr]
+    await safe_edit_text(callback.message, prompt, reply_markup=markup)  # type: ignore[union-attr]
     await callback.answer()
 
 
 @router.callback_query(F.data == "med:dose:other")
 async def cb_med_dose_other(callback: CallbackQuery, state: FSMContext) -> None:
     await state.set_state(SettingsInput.med_dosage)
-    await callback.message.edit_text(  # type: ignore[union-attr]
+    await safe_edit_text(callback.message,  # type: ignore[union-attr]
         texts.MEDS_ADD_DOSAGE_OTHER_PROMPT,
         reply_markup=keyboards.input_cancel_kb("med:cancel"),
     )
@@ -773,7 +769,7 @@ async def cb_med_dose_none(callback: CallbackQuery, state: FSMContext) -> None:
     await state.set_state(None)  # дальше — только кнопки слотов
     data = await state.get_data()
     prompt, markup = _slots_screen(data)
-    await callback.message.edit_text(prompt, reply_markup=markup)  # type: ignore[union-attr]
+    await safe_edit_text(callback.message, prompt, reply_markup=markup)  # type: ignore[union-attr]
     await callback.answer()
 
 
@@ -784,7 +780,7 @@ async def cb_med_dose(callback: CallbackQuery, state: FSMContext) -> None:
     await state.set_state(None)  # дальше — только кнопки слотов
     data = await state.get_data()
     prompt, markup = _slots_screen(data)
-    await callback.message.edit_text(prompt, reply_markup=markup)  # type: ignore[union-attr]
+    await safe_edit_text(callback.message, prompt, reply_markup=markup)  # type: ignore[union-attr]
     await callback.answer()
 
 
@@ -800,7 +796,7 @@ async def cb_med_dose_keep(
     await state.set_state(None)  # дальше — только кнопки слотов
     data = await state.get_data()
     prompt, markup = _slots_screen(data)
-    await callback.message.edit_text(prompt, reply_markup=markup)  # type: ignore[union-attr]
+    await safe_edit_text(callback.message, prompt, reply_markup=markup)  # type: ignore[union-attr]
     await callback.answer()
 
 
@@ -833,7 +829,7 @@ async def cb_med_slot(callback: CallbackQuery, state: FSMContext) -> None:
         selected.append(slot)
     await state.update_data(**{M_SLOTS: selected})
     prompt, markup = _slots_screen({**data, M_SLOTS: selected})
-    await callback.message.edit_text(prompt, reply_markup=markup)  # type: ignore[union-attr]
+    await safe_edit_text(callback.message, prompt, reply_markup=markup)  # type: ignore[union-attr]
     await callback.answer()
 
 
@@ -902,7 +898,7 @@ async def cb_med_slots_done(
                     M_PULSE: measurement.pulse,
                 }
             )
-            await callback.message.edit_text(  # type: ignore[union-attr]
+            await safe_edit_text(callback.message,  # type: ignore[union-attr]
                 texts.fmt_saved(
                     measurement.systolic,
                     measurement.diastolic,
@@ -915,7 +911,7 @@ async def cb_med_slots_done(
             await callback.answer()
             return
     _, markup = await _meds_screen(session, user)
-    await callback.message.edit_text(done, reply_markup=markup)  # type: ignore[union-attr]
+    await safe_edit_text(callback.message, done, reply_markup=markup)  # type: ignore[union-attr]
     await callback.answer()
 
 
@@ -946,7 +942,7 @@ async def cb_med_edit_menu(
         text, markup = await _meds_screen(session, user)
     else:
         text, markup = _med_pick_screen("med:edit", groups)
-    await callback.message.edit_text(text, reply_markup=markup)  # type: ignore[union-attr]
+    await safe_edit_text(callback.message, text, reply_markup=markup)  # type: ignore[union-attr]
     await callback.answer()
 
 
@@ -973,7 +969,7 @@ async def cb_med_edit_pick(
         }
     )
     await state.set_state(SettingsInput.med_name)
-    await callback.message.edit_text(  # type: ignore[union-attr]
+    await safe_edit_text(callback.message,  # type: ignore[union-attr]
         texts.MEDS_EDIT_NAME_PROMPT.format(name=medication.name),
         reply_markup=keyboards.med_name_input_kb(),
     )
@@ -992,7 +988,7 @@ async def cb_med_del_menu(
         text, markup = await _meds_screen(session, user)
     else:
         text, markup = _med_pick_screen("med:del", groups)
-    await callback.message.edit_text(text, reply_markup=markup)  # type: ignore[union-attr]
+    await safe_edit_text(callback.message, text, reply_markup=markup)  # type: ignore[union-attr]
     await callback.answer()
 
 
@@ -1007,13 +1003,13 @@ async def cb_med_del_pick(
     medication = await _find_own_medication(session, user, value)
     if medication is None:  # чужое, мусор или уже удалено
         text, markup = await _meds_screen(session, user)
-        await callback.message.edit_text(text, reply_markup=markup)  # type: ignore[union-attr]
+        await safe_edit_text(callback.message, text, reply_markup=markup)  # type: ignore[union-attr]
         await callback.answer()
         return
     await medications_service.delete_medication_group(session, user, medication.name)
     await session.commit()
     text, markup = await _meds_screen(session, user)
-    await callback.message.edit_text(  # type: ignore[union-attr]
+    await safe_edit_text(callback.message,  # type: ignore[union-attr]
         text, reply_markup=markup, parse_mode="HTML"
     )
     await callback.answer(texts.MEDS_DELETED)  # тост: список уже обновлён (§6.6)

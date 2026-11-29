@@ -32,6 +32,7 @@ from sqlalchemy import exists, insert, literal, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from bot import keyboards, schemas, texts
+from bot.handlers.common import safe_edit_text
 from bot.models import DiaryEvent, MedicationLog, User
 from bot.services import events as events_service
 from bot.services import measurements as measurements_service
@@ -82,7 +83,7 @@ async def _show_menu(message: Message, *, via_message: bool = False) -> None:
     if via_message:
         await message.answer(texts.EVENT_MENU_ASK, reply_markup=keyboards.add_menu_kb())
     else:
-        await message.edit_text(  # type: ignore[union-attr]
+        await safe_edit_text(message,  # type: ignore[union-attr]
             texts.EVENT_MENU_ASK, reply_markup=keyboards.add_menu_kb()
         )
 
@@ -157,7 +158,7 @@ async def _finish_event(
         )
         if event is None:
             await state.clear()
-            await message.edit_text(  # type: ignore[union-attr]
+            await safe_edit_text(message,  # type: ignore[union-attr]
                 texts.NOT_YOUR_RECORD, reply_markup=keyboards.back_to_menu()
             )
             return
@@ -186,7 +187,7 @@ async def _show_saved(
     if via_message:
         await message.answer(text, reply_markup=markup)
     else:
-        await message.edit_text(text, reply_markup=markup)  # type: ignore[union-attr]
+        await safe_edit_text(message, text, reply_markup=markup)  # type: ignore[union-attr]
 
 
 def _time_screen_markup(
@@ -226,7 +227,7 @@ async def _start_time_step(
     if via_message:
         await message.answer(texts.EVENT_TIME_ASK, reply_markup=markup)
     else:
-        await message.edit_text(texts.EVENT_TIME_ASK, reply_markup=markup)  # type: ignore[union-attr]
+        await safe_edit_text(message, texts.EVENT_TIME_ASK, reply_markup=markup)  # type: ignore[union-attr]
 
 
 async def _start_text_step(
@@ -245,7 +246,7 @@ async def _start_text_step(
     if via_message:
         await message.answer(prompt, reply_markup=markup)
     else:
-        await message.edit_text(prompt, reply_markup=markup)  # type: ignore[union-attr]
+        await safe_edit_text(message, prompt, reply_markup=markup)  # type: ignore[union-attr]
 
 
 # ─────────────────────────── Меню типов ───────────────────────────
@@ -327,7 +328,7 @@ async def cb_add_med_time(
         return
     await state.set_state(EventInput.time)
     await state.update_data(**{EV_TIME_MODE: "other"})
-    await callback.message.edit_text(  # type: ignore[union-attr]
+    await safe_edit_text(callback.message,  # type: ignore[union-attr]
         texts.EVENT_TIME_ASK,
         reply_markup=keyboards.event_text_kb(required=True),
     )
@@ -366,7 +367,7 @@ async def cb_add_med_status(
     await state.update_data(**{EV_DATA: int(raw_id), EV_TYPE: status})
     await state.set_state(EventInput.time)
     await state.update_data(**{EV_TIME_MODE: "now"})
-    await callback.message.edit_text(  # type: ignore[union-attr]
+    await safe_edit_text(callback.message,  # type: ignore[union-attr]
         texts.EVENT_TIME_ASK, reply_markup=_med_time_kb()
     )
     await callback.answer()
@@ -397,7 +398,7 @@ async def _save_med_intake(
     med = next((m for m in meds if m.id == med_id), None)
     if med is None:
         await state.clear()
-        await message.edit_text(  # type: ignore[union-attr]
+        await safe_edit_text(message,  # type: ignore[union-attr]
             texts.NOT_YOUR_RECORD, reply_markup=keyboards.back_to_menu()
         )
         return
@@ -430,7 +431,7 @@ async def _save_med_intake(
     if via_message:
         await message.answer(text, reply_markup=keyboards.saved_kb())
     else:
-        await message.edit_text(text, reply_markup=keyboards.saved_kb())  # type: ignore[union-attr]
+        await safe_edit_text(message, text, reply_markup=keyboards.saved_kb())  # type: ignore[union-attr]
     delay = user.med_remeasure_delay
     if (
         delay
@@ -450,7 +451,7 @@ async def cb_add_walk(callback: CallbackQuery, state: FSMContext) -> None:
     """«Прогулка / активность» — шаг длительности (§6.14, R17 = Б)."""
     await state.clear()
     await state.update_data(**{EV_TYPE: "activity", EV_TIME_MODE: "now"})
-    await callback.message.edit_text(  # type: ignore[union-attr]
+    await safe_edit_text(callback.message,  # type: ignore[union-attr]
         texts.WALK_ASK, reply_markup=keyboards.walk_kb()
     )
     await callback.answer()
@@ -481,7 +482,7 @@ async def cb_add_food(callback: CallbackQuery, state: FSMContext) -> None:
     await state.update_data(
         **{EV_TYPE: "food", EV_DATA: [], EV_TIME_MODE: "now"}
     )
-    await callback.message.edit_text(  # type: ignore[union-attr]
+    await safe_edit_text(callback.message,  # type: ignore[union-attr]
         texts.EVENT_TYPE_LABELS["food"] + "?",
         reply_markup=keyboards.food_kb(set()),
     )
@@ -508,7 +509,7 @@ async def cb_add_food_pick(
     else:
         checked.add(mark)
     await state.update_data(**{EV_DATA: sorted(checked)})
-    await callback.message.edit_text(  # type: ignore[union-attr]
+    await safe_edit_text(callback.message,  # type: ignore[union-attr]
         texts.EVENT_TYPE_LABELS["food"] + "?",
         reply_markup=keyboards.food_kb(checked, data.get(EV_TIME_MODE, "now")),
     )
@@ -529,7 +530,7 @@ async def cb_add_food_time(
         return
     if mode == "now":
         await state.update_data(**{EV_TIME_MODE: "now", EV_MOMENT: None})
-        await callback.message.edit_text(  # type: ignore[union-attr]
+        await safe_edit_text(callback.message,  # type: ignore[union-attr]
             texts.EVENT_TYPE_LABELS["food"] + "?",
             reply_markup=keyboards.food_kb(set(data.get(EV_DATA, [])), "now"),
         )
@@ -541,7 +542,7 @@ async def cb_add_food_time(
     await state.update_data(**{EV_TIME_MODE: "other"})
     await state.set_state(EventInput.time)
     user = await measurements_service.get_or_create_user(session, callback.from_user.id)
-    await callback.message.edit_text(  # type: ignore[union-attr]
+    await safe_edit_text(callback.message,  # type: ignore[union-attr]
         texts.EVENT_TIME_ASK,
         reply_markup=keyboards.event_text_kb(required=True, large=user.ui_large),
     )
@@ -585,7 +586,7 @@ async def cb_add_stress(callback: CallbackQuery, state: FSMContext) -> None:
     """«Стресс / самочувствие» — вариант «Что чувствуете?» (§6.14, I7)."""
     await state.clear()
     await state.update_data(**{EV_TYPE: "stress", EV_TIME_MODE: "now"})
-    await callback.message.edit_text(  # type: ignore[union-attr]
+    await safe_edit_text(callback.message,  # type: ignore[union-attr]
         texts.STRESS_ASK, reply_markup=keyboards.stress_kb()
     )
     await callback.answer()
@@ -622,7 +623,7 @@ async def cb_add_sleep(callback: CallbackQuery, state: FSMContext) -> None:
     """«Сон» — оценка без времени (§6.14, R20 = А)."""
     await state.clear()
     await state.update_data(**{EV_TYPE: SLEEP_TYPE})
-    await callback.message.edit_text(  # type: ignore[union-attr]
+    await safe_edit_text(callback.message,  # type: ignore[union-attr]
         texts.SLEEP_ASK, reply_markup=keyboards.sleep_kb()
     )
     await callback.answer()
@@ -743,7 +744,7 @@ async def cb_add_time_other(
     await state.set_state(EventInput.time)
     await state.update_data(**{EV_TIME_MODE: "other"})
     user = await measurements_service.get_or_create_user(session, callback.from_user.id)
-    await callback.message.edit_text(  # type: ignore[union-attr]
+    await safe_edit_text(callback.message,  # type: ignore[union-attr]
         texts.EVENT_TIME_ASK,
         reply_markup=keyboards.event_text_kb(required=True, large=user.ui_large),
     )
@@ -756,7 +757,7 @@ async def _med_pick_screen(
     """Список приёмов лекарств фасада (B3); пусто — подсказка C10."""
     meds = await medications_service.list_medications(session, user)
     if not meds:
-        await message.edit_text(  # type: ignore[union-attr]
+        await safe_edit_text(message,  # type: ignore[union-attr]
             texts.MEDS_NONE_HINT, reply_markup=keyboards.meds_none_kb()
         )
         return
@@ -769,7 +770,7 @@ async def _med_pick_screen(
             )
         )
     builder.row(InlineKeyboardButton(text=texts.BTN_CANCEL, callback_data="add:cancel"))
-    await message.edit_text(  # type: ignore[union-attr]
+    await safe_edit_text(message,  # type: ignore[union-attr]
         texts.MED_PICK_ASK, reply_markup=builder.as_markup()
     )
 
@@ -794,7 +795,7 @@ async def _med_status_screen(
             )
         )
     builder.row(InlineKeyboardButton(text=texts.BTN_CANCEL, callback_data="add:back"))
-    await message.edit_text(  # type: ignore[union-attr]
+    await safe_edit_text(message,  # type: ignore[union-attr]
         f"{texts.fmt_intake_item(med.name, med.dosage, med.slot)} — как прошло?",
         reply_markup=builder.as_markup(),
     )
@@ -835,14 +836,14 @@ async def cb_add_back(
         if type_ == "food":
             if not keep:
                 await state.update_data(**{EV_MOMENT: None})
-            await callback.message.edit_text(  # type: ignore[union-attr]
+            await safe_edit_text(callback.message,  # type: ignore[union-attr]
                 texts.EVENT_TYPE_LABELS["food"] + "?",
                 reply_markup=keyboards.food_kb(
                     set(data.get(EV_DATA, [])), "keep" if keep else "now"
                 ),
             )
         elif type_ in ("taken", "skipped", "partial"):
-            await callback.message.edit_text(  # type: ignore[union-attr]
+            await safe_edit_text(callback.message,  # type: ignore[union-attr]
                 texts.EVENT_TIME_ASK, reply_markup=_med_time_kb()
             )
         else:
@@ -853,7 +854,7 @@ async def cb_add_back(
         # «Отмена» шага текста: стресс — к варианту; заметка (первый шаг) — в меню.
         if type_ == "stress":
             await state.set_state(None)
-            await callback.message.edit_text(  # type: ignore[union-attr]
+            await safe_edit_text(callback.message,  # type: ignore[union-attr]
                 texts.STRESS_ASK, reply_markup=keyboards.stress_kb()
             )
         else:
@@ -865,7 +866,7 @@ async def cb_add_back(
         # «Отмена» шага времени — на предыдущий шаг с сохранением значений (V8).
         if type_ == "activity":
             await state.set_state(None)
-            await callback.message.edit_text(  # type: ignore[union-attr]
+            await safe_edit_text(callback.message,  # type: ignore[union-attr]
                 texts.WALK_ASK, reply_markup=keyboards.walk_kb()
             )
         elif type_ in ("stress", "note"):
@@ -1015,7 +1016,7 @@ async def cb_event_open(
         await callback.answer(texts.STALE_MESSAGE)
         return
     text, markup = _card_screen(event, user)
-    await callback.message.edit_text(text, reply_markup=markup)  # type: ignore[union-attr]
+    await safe_edit_text(callback.message, text, reply_markup=markup)  # type: ignore[union-attr]
     await callback.answer()
 
 
@@ -1044,7 +1045,7 @@ async def cb_event_del(
     if event is None:
         await callback.answer(texts.STALE_MESSAGE)
         return
-    await callback.message.edit_text(  # type: ignore[union-attr]
+    await safe_edit_text(callback.message,  # type: ignore[union-attr]
         texts.EVENT_DEL_CONFIRM, reply_markup=keyboards.event_del_kb(event.id)
     )
     await callback.answer()
@@ -1063,7 +1064,7 @@ async def _delete_event(
         await callback.answer(texts.STALE_MESSAGE)
         return
     await session.commit()
-    await callback.message.edit_text(  # type: ignore[union-attr]
+    await safe_edit_text(callback.message,  # type: ignore[union-attr]
         texts.EVENT_DELETED, reply_markup=keyboards.add_menu_kb()
     )
     await callback.answer()
@@ -1099,7 +1100,7 @@ async def cb_event_edit(
         await _start_time_step(callback.message, state, large=user.ui_large)  # type: ignore[arg-type]
     elif event.type == "food":
         await state.update_data(**{EV_DATA: sorted(payload.get("marks", []))})
-        await callback.message.edit_text(  # type: ignore[union-attr]
+        await safe_edit_text(callback.message,  # type: ignore[union-attr]
             texts.EVENT_TYPE_LABELS["food"] + "?",
             reply_markup=keyboards.food_kb(
                 set(payload.get("marks", [])), "keep"
@@ -1118,7 +1119,7 @@ async def cb_event_edit(
         )
     elif event.type == SLEEP_TYPE:
         await state.update_data(**{EV_DATA: payload.get("rating")})
-        await callback.message.edit_text(  # type: ignore[union-attr]
+        await safe_edit_text(callback.message,  # type: ignore[union-attr]
             texts.SLEEP_ASK, reply_markup=keyboards.sleep_kb()
         )
     else:  # note

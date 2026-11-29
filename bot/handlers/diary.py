@@ -26,6 +26,7 @@ from aiogram.types import CallbackQuery
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from bot import keyboards, texts
+from bot.handlers.common import safe_edit_text
 from bot.models import Measurement, User
 from bot.services import appointments as appointments_service
 from bot.services import events as events_service
@@ -176,7 +177,7 @@ async def cb_diary(
     user = await measurements_service.get_or_create_user(session, callback.from_user.id)
     filter_ = (await state.get_data()).get(D_FILTER)
     text, markup = await _diary_screen(session, user, filter_=filter_, large=user.ui_large)
-    await callback.message.edit_text(  # type: ignore[union-attr]
+    await safe_edit_text(callback.message,  # type: ignore[union-attr]
         text, reply_markup=markup, parse_mode="HTML"
     )
     await callback.answer()
@@ -196,7 +197,7 @@ async def cb_diary_filter(
     await state.update_data(**{D_FILTER: filter_})
     user = await measurements_service.get_or_create_user(session, callback.from_user.id)
     text, markup = await _diary_screen(session, user, filter_=filter_, large=user.ui_large)
-    await callback.message.edit_text(  # type: ignore[union-attr]
+    await safe_edit_text(callback.message,  # type: ignore[union-attr]
         text, reply_markup=markup, parse_mode="HTML"
     )
     await callback.answer()
@@ -224,7 +225,7 @@ async def _stale(callback: CallbackQuery) -> None:
 async def _show_list(callback: CallbackQuery, session: AsyncSession, user: User, slot: str) -> None:
     """Список лекарств слота, все отмечены; дата — сегодня (§6.4)."""
     meds = await medications_service.slot_medications(session, user, slot)
-    await callback.message.edit_text(  # type: ignore[union-attr]
+    await safe_edit_text(callback.message,  # type: ignore[union-attr]
         texts.PARTIAL_PROMPT,
         reply_markup=keyboards.partial_meds_kb(
             slot,
@@ -256,7 +257,7 @@ async def cb_mark_intake(callback: CallbackQuery, session: AsyncSession) -> None
     if len(unmarked) == 1:
         await _show_list(callback, session, user, unmarked[0])
         return
-    await callback.message.edit_text(  # type: ignore[union-attr]
+    await safe_edit_text(callback.message,  # type: ignore[union-attr]
         texts.MARK_INTAKE_ASK, reply_markup=keyboards.mark_intake_slots_kb(unmarked)
     )
     await callback.answer()
@@ -288,7 +289,7 @@ async def cb_diary_toggle(callback: CallbackQuery, session: AsyncSession) -> Non
         return
     checked = keyboards.partial_checked_ids(callback.message.reply_markup)  # type: ignore[union-attr]
     checked ^= {med_id}
-    await callback.message.edit_text(  # type: ignore[union-attr]
+    await safe_edit_text(callback.message,  # type: ignore[union-attr]
         texts.PARTIAL_PROMPT,
         reply_markup=keyboards.partial_meds_kb(
             slot, _today(user), checked=checked,
@@ -319,7 +320,7 @@ async def cb_diary_done(
         await reminders.ensure_remeasure(user.id, None, user.med_remeasure_delay)
     header = texts.fmt_intake_result(result.taken, result.skipped, result.already)
     text, markup = await _diary_screen(session, user, header=header, large=user.ui_large)
-    await callback.message.edit_text(  # type: ignore[union-attr]
+    await safe_edit_text(callback.message,  # type: ignore[union-attr]
         text, reply_markup=markup, parse_mode="HTML"
     )
     await callback.answer()
@@ -333,7 +334,7 @@ async def cb_diary_cancel(callback: CallbackQuery, session: AsyncSession) -> Non
         await _stale(callback)
         return
     text, markup = await _diary_screen(session, user, large=user.ui_large)
-    await callback.message.edit_text(  # type: ignore[union-attr]
+    await safe_edit_text(callback.message,  # type: ignore[union-attr]
         text, reply_markup=markup, parse_mode="HTML"
     )
     await callback.answer()

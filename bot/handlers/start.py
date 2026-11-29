@@ -29,6 +29,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from bot import keyboards, schemas, texts
 from bot.config import DEFAULT_TIMEZONE
+from bot.handlers.common import safe_edit_text
 from bot.services import consent as consent_service
 from bot.services import doctor as doctor_service
 from bot.services import measurements as measurements_service
@@ -211,7 +212,7 @@ async def cb_menu_back(
     text, markup = texts.MAIN_MENU, keyboards.main_menu(
         is_doctor=is_doctor, telegram_id=callback.from_user.id
     )
-    await callback.message.edit_text(text, reply_markup=markup)  # type: ignore[union-attr]
+    await safe_edit_text(callback.message, text, reply_markup=markup)  # type: ignore[union-attr]
     await callback.answer()
 
 
@@ -221,7 +222,7 @@ async def cb_menu_back(
 @router.callback_query(F.data == "menu:views")
 async def cb_menu_views(callback: CallbackQuery) -> None:
     """«📊 Дневник и статистика» — подменю; «Назад» → главное меню (§6.2)."""
-    await callback.message.edit_text(  # type: ignore[union-attr]
+    await safe_edit_text(callback.message,  # type: ignore[union-attr]
         texts.VIEWS_MENU,
         reply_markup=keyboards.views_menu_kb(),
         parse_mode="HTML",  # шапка <b> (§11)
@@ -232,7 +233,7 @@ async def cb_menu_views(callback: CallbackQuery) -> None:
 @router.callback_query(F.data == "menu:config")
 async def cb_menu_config(callback: CallbackQuery) -> None:
     """«⚙️ Настройки и профиль» — подменю; «Назад» → главное меню (§6.2)."""
-    await callback.message.edit_text(  # type: ignore[union-attr]
+    await safe_edit_text(callback.message,  # type: ignore[union-attr]
         texts.CONFIG_MENU,
         reply_markup=keyboards.config_menu_kb(),
         parse_mode="HTML",  # шапка <b> (§11)
@@ -254,13 +255,13 @@ async def cb_onb_start(
         from bot.handlers.consent import consent_screen
 
         text, markup = consent_screen(existing=user.onboarded)
-        await callback.message.edit_text(  # type: ignore[union-attr]
+        await safe_edit_text(callback.message,  # type: ignore[union-attr]
             text, reply_markup=markup, link_preview_options=keyboards.NO_LINK_PREVIEW
         )
         await callback.answer(texts.CONSENT_REQUIRED)
         return
     text, markup = _ui_screen()
-    await callback.message.edit_text(text, reply_markup=markup)  # type: ignore[union-attr]
+    await safe_edit_text(callback.message, text, reply_markup=markup)  # type: ignore[union-attr]
     await callback.answer()
 
 
@@ -284,7 +285,7 @@ async def cb_onb_ui(
         user.ui_large = True
         await session.commit()
         text, markup = _ui_screen("1")
-        await callback.message.edit_text(text, reply_markup=markup)  # type: ignore[union-attr]
+        await safe_edit_text(callback.message, text, reply_markup=markup)  # type: ignore[union-attr]
         await callback.answer()
         return
     large = value == "1"
@@ -292,7 +293,7 @@ async def cb_onb_ui(
     user.ui_large = large
     await session.commit()
     text, markup = _tz_screen()
-    await callback.message.edit_text(text, reply_markup=markup)  # type: ignore[union-attr]
+    await safe_edit_text(callback.message, text, reply_markup=markup)  # type: ignore[union-attr]
     await callback.answer()
 
 
@@ -311,7 +312,7 @@ async def cb_onb_tz(
         await state.update_data(onb_tz=value)
         user = await measurements_service.get_or_create_user(session, callback.from_user.id)
         text, markup = _targets_screen(value, large=user.ui_large)
-    await callback.message.edit_text(text, reply_markup=markup)  # type: ignore[union-attr]
+    await safe_edit_text(callback.message, text, reply_markup=markup)  # type: ignore[union-attr]
     await callback.answer()
 
 
@@ -349,7 +350,7 @@ async def cb_onb_target(
         await state.update_data(onb_target=target)
         user = await measurements_service.get_or_create_user(session, callback.from_user.id)
         text, markup = _slots_screen(target, [], large=user.ui_large)
-    await callback.message.edit_text(text, reply_markup=markup)  # type: ignore[union-attr]
+    await safe_edit_text(callback.message, text, reply_markup=markup)  # type: ignore[union-attr]
     await callback.answer()
 
 
@@ -403,7 +404,7 @@ async def cb_onb_slot(
     target = data.get("onb_target", DEFAULT_TARGET)
     user = await measurements_service.get_or_create_user(session, callback.from_user.id)
     text, markup = _slots_screen(tuple(target), selected, large=user.ui_large)
-    await callback.message.edit_text(text, reply_markup=markup)  # type: ignore[union-attr]
+    await safe_edit_text(callback.message, text, reply_markup=markup)  # type: ignore[union-attr]
     await callback.answer()
 
 
@@ -435,7 +436,7 @@ async def cb_onb_slots_done(
     if pending:
         await state.update_data(onb_pending_slot=pending[0])
         text, markup = _time_screen(pending[0])
-        await callback.message.edit_text(text, reply_markup=markup)  # type: ignore[union-attr]
+        await safe_edit_text(callback.message, text, reply_markup=markup)  # type: ignore[union-attr]
     else:
         await _finish(callback.message, state, session, reminders, callback.from_user.id)  # type: ignore[arg-type]
     await callback.answer()
@@ -455,7 +456,7 @@ async def cb_onb_time(
     if action == "other":
         await state.set_state(Onboarding.time_input)
         await state.update_data(onb_pending_slot=slot)
-        await callback.message.edit_text(  # type: ignore[union-attr]
+        await safe_edit_text(callback.message,  # type: ignore[union-attr]
             texts.ONB_TIME_OTHER_PROMPT,
             reply_markup=keyboards.onboarding_skip_kb(f"time:{slot}"),
         )
@@ -512,7 +513,7 @@ async def cb_onb_skip(
     if target == "tz":
         await state.update_data(onb_tz=DEFAULT_TIMEZONE)
         text, markup = _targets_screen(DEFAULT_TIMEZONE, large=user.ui_large)
-        await callback.message.edit_text(text, reply_markup=markup)  # type: ignore[union-attr]
+        await safe_edit_text(callback.message, text, reply_markup=markup)  # type: ignore[union-attr]
     elif target == "targets":
         await state.update_data(onb_target=DEFAULT_TARGET)
         text, markup = _slots_screen(
@@ -520,7 +521,7 @@ async def cb_onb_skip(
             list((await state.get_data()).get("onb_slots", [])),
             large=user.ui_large,
         )
-        await callback.message.edit_text(text, reply_markup=markup)  # type: ignore[union-attr]
+        await safe_edit_text(callback.message, text, reply_markup=markup)  # type: ignore[union-attr]
     elif target.startswith("time:"):
         slot = target.partition(":")[2]
         await _save_slot_time(
@@ -563,7 +564,7 @@ async def _save_slot_time(
         if via_message:
             await message.answer(text, reply_markup=markup)
         else:
-            await message.edit_text(text, reply_markup=markup)  # type: ignore[union-attr]
+            await safe_edit_text(message, text, reply_markup=markup)  # type: ignore[union-attr]
         return
     await _finish(message, state, session, reminders, telegram_id, via_message=via_message)
 
@@ -602,7 +603,7 @@ async def _finish(
         )
         menu_id = sent.message_id
     else:
-        await message.edit_text(  # type: ignore[union-attr]
+        await safe_edit_text(message,  # type: ignore[union-attr]
             texts.ONB_DONE, reply_markup=keyboards.main_menu(telegram_id=telegram_id)
         )
         menu_id = message.message_id
